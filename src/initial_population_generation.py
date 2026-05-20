@@ -11,7 +11,7 @@ class InitialPopulationGeneration:
         self.max_depth = max_depth
         self.codon_length = codon_length
 
-    def initialize_population(self):
+    def initialize_population(self) -> list[list[int]]:
         population = []
 
         mapper = Mapper(2, 100)
