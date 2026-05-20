@@ -1,5 +1,7 @@
 import re
 
+import random
+
 class Mapper:
     def __init__(self, max_wraps:int, max_expansions:int):
         self.grammar = self.load_bnf()
@@ -67,8 +69,53 @@ class Mapper:
                     raise RuntimeError("Exceeded wrapping limit")
 
         return expression
+    
+    def valid_expression(self, expr:str) -> bool:
+        try:
+            e = re.sub(r'x\[\d+\]', '1.0', expr)
+            e = re.sub(r'(\S+)\s*div\s*(\S+)', r'div(\1,\2)', e)
+            compile(e, "<string>", "eval")
+            return True
+        except SyntaxError:
+            return False
+        
+    def unmod(self, k, n, codon_size):
+        max_mult = (codon_size - 1 - k) // n
+        multiplier = random.randint(0, max_mult)
+        return k + n * multiplier
+    
+    def generate_genome(self, depth, method, codon_length=100, codon_size=256):
+        NON_TERMINAL_PATTERN = re.compile(r"<[^<>]+>")
+        expression = "<expr>"
+        choices = []
 
+        for _ in range(self.max_expansions):
+            non_terminals = NON_TERMINAL_PATTERN.findall(expression)
+            if not non_terminals:
+                break
 
-m = Mapper(2,100)
-print(m.grammar)
-print(m.map_codons([0, 2, 3, 1]))
+            nt = non_terminals[0]
+            productions = self.grammar[nt]
+            n = len(productions)
+
+            terminal_only = [p for p in productions if not NON_TERMINAL_PATTERN.search(p)]
+            must_terminate = depth <= 0 and terminal_only
+
+            if must_terminate:
+                chosen = random.choice(terminal_only)
+            elif method == "full":
+                recursive = [p for p in productions if NON_TERMINAL_PATTERN.search(p)]
+                chosen = random.choice(recursive if recursive else productions)
+            else:  # grow
+                chosen = random.choice(productions)
+
+            k = productions.index(chosen)
+            choices.append((k, n))
+            expression = expression.replace(nt, chosen, 1)
+            depth -= 1
+
+        codons = [self.unmod(k, n, codon_size) for k, n in choices]
+        while len(codons) < codon_length:
+            codons.append(random.randint(0, codon_size - 1))
+
+        return codons
