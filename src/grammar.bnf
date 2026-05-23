@@ -1,10 +1,12 @@
-<expr> ::= <expr><op><expr> | <var> | <const>
+<expr> ::= (<expr><op><expr>) | <var> | <const> | <func>
 
-<op> ::= + | - | * | div
+<op> ::= + | - | *
+
+<func> ::= abs(<expr>) | neg(<expr>) | div(<expr>,<expr>)
 
 <var> ::= x[0] | x[1] | x[2] | x[3] | x[4] | x[5] | x[6] | x[7] | x[8] | x[9]
 
-<const> ::= <sign><digit>.<digit>
+<const> ::= <sign><digit>.<digit><digit>
 
 <sign> ::= + | -
 
