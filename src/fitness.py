@@ -9,7 +9,7 @@ class Fitness:
         # uses the eval() method to parse and evaluate, with a the div function from the grammar implemented as protected division
 
         expression = expr 
-
+        
         for i in range(10):
             expression = expression.replace(f"x[{i}]", str(x[i]))
 

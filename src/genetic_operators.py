@@ -4,9 +4,9 @@ import random
 
 class GeneticOperators:
 
-    def crossover(genome1:list[int], genome2:list[int]) -> tuple[list[int]]:
-        p1_start, p1_end = sorted(random.sample(range(len(genome1))), 2)
-        p2_start, p2_end = sorted(random.sample(range(len(genome2))), 2)
+    def crossover(self, genome1:list[int], genome2:list[int]) -> tuple[list[int]]:
+        p1_start, p1_end = sorted(random.sample(range(len(genome1)), 2))
+        p2_start, p2_end = sorted(random.sample(range(len(genome2)), 2))
 
         head1 = genome1[:p1_start]
         mid1 = genome1[p1_start:p1_end]
@@ -21,8 +21,8 @@ class GeneticOperators:
 
         return child1, child2
     
-    def mutation(genome:list[int], codon_size: int) -> list[int]:
+    def mutation(self, genome:list[int]) -> list[int]:
         i = random.randrange(len(genome))
         child = genome.copy()
-        child[i] = random.randint(0,codon_size-1)
+        child[i] = random.randint(0,255)
         return child
