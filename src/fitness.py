@@ -11,47 +11,26 @@ _EVAL_NS = {
 _NT_PATTERN = re.compile(r"<[^<>]+>")
 
 
-def _expression_complexity(expr: str) -> int:
-    ops = len(re.findall(r'[\+\-\*]', expr))
-    fns = len(re.findall(r'(?:abs|neg|div)\(', expr))
-    return ops + fns
-
-
 class Fitness:
 
     def compile_expression(self, expr: str):
         return eval(f"lambda x: {expr}", _EVAL_NS)
 
-    def evaluate_fitness(
-        self,
-        expr: str,
-        X: np.ndarray,
-        y: np.ndarray,
-        parsimony_coefficient: float = 0.000001,
-    ) -> float:
+    def evaluate_fitness(self, expr: str, X: np.ndarray, y: np.ndarray) -> float:
         try:
-            # reject incomplete expressions
             if _NT_PATTERN.search(expr):
                 return float("inf")
 
-            fn = self.compile_expression(expr)
-
-            pred = fn(X.T)
-            pred = np.asarray(pred, dtype=float)
+            fn   = self.compile_expression(expr)
+            pred = np.asarray(fn(X.T), dtype=float)
 
             if pred.shape != y.shape:
                 return float("inf")
-
             if np.any(np.isnan(pred)) or np.any(np.isinf(pred)):
                 return float("inf")
 
-            mse = np.mean((pred - y) ** 2)
-
-            if np.isnan(mse) or np.isinf(mse):
-                return float("inf")
-
-            complexity = _expression_complexity(expr)
-            return float(mse) + parsimony_coefficient * complexity
+            mse = float(np.mean((pred - y) ** 2))
+            return float("inf") if np.isnan(mse) or np.isinf(mse) else mse
 
         except Exception:
             return float("inf")
