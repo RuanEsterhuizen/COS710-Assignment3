@@ -22,86 +22,98 @@ class Mapper:
                 grammar[lhs] = productions
         return grammar
 
-    def map_codons(self, genome: list[int]) -> str:
-        expr = "<expr>"
+    def map_codons(self, genome: list[int], constants: list[float] | None = None) -> str:
+        expr  = "<expr>"
         index = 0
         wraps = 0
 
         for _ in range(self.max_expansions):
-
             non_terms = self.nt_pattern.findall(expr)
             if not non_terms:
                 break
 
-            nt = non_terms[0]
+            nt          = non_terms[0]
             productions = self.grammar.get(nt)
             if not productions:
                 raise ValueError(f"Unknown non-terminal: {nt}")
 
             choice = genome[index] % len(productions)
-
             chosen = productions[choice]
-
-            # IMPORTANT FIX: replace ONLY FIRST occurrence safely
-            expr = expr.replace(nt, chosen, 1)
+            expr   = expr.replace(nt, chosen, 1)
 
             index += 1
             if index >= len(genome):
-                index = 0
+                index  = 0
                 wraps += 1
                 if wraps > self.max_wraps:
                     break
 
+        if constants is not None:
+            for i, val in enumerate(constants):
+                expr = expr.replace(f"C[{i}]", f"{val:.6g}")
+
         return expr
 
     def valid_expression(self, expr: str) -> bool:
+        if self.nt_pattern.search(expr):
+            return False
+        if re.search(r'C\[\d+\]', expr):
+            return False
         try:
             safe = re.sub(r'x\[\d+\]', '1.0', expr)
             compile(safe, "<string>", "eval")
             return True
         except Exception:
             return False
-        
-    def generate_genome(self, depth, method, codon_length=100, codon_size=256):
 
-        NON_TERMINAL_PATTERN = re.compile(r"<[^<>]+>")
+    def generate_genome(self, target_ops, method, codon_length=100, codon_size=256):
+        EXPR_RECURSIVE = ["(<expr><op><expr>)", "<func>"]
+        EXPR_TERMINAL  = ["<var>", "<const>"]
 
         expression = "<expr>"
-        choices = []
+        choices    = []
+        ops_used   = 0
 
         for _ in range(self.max_expansions):
-
-            non_terminals = NON_TERMINAL_PATTERN.findall(expression)
-            if not non_terminals:
+            non_terms = self.nt_pattern.findall(expression)
+            if not non_terms:
                 break
 
-            nt = non_terminals[0]
-            productions = self.grammar[nt]
+            nt          = non_terms[0]
+            productions = self.grammar.get(nt)
+            if not productions:
+                raise ValueError(f"Unknown non-terminal: {nt}")
 
-            n = len(productions)
+            if nt == "<expr>":
+                remaining_slots = expression.count("<expr>") - 1
+                budget_left     = target_ops - ops_used
+                must_terminate  = budget_left <= 0 or budget_left <= remaining_slots
 
-            terminal_only = [p for p in productions if not NON_TERMINAL_PATTERN.search(p)]
-            must_terminate = depth <= 0 and len(terminal_only) > 0
+                if must_terminate:
+                    chosen = random.choice(EXPR_TERMINAL)
+                elif method == "full":
+                    chosen = random.choice(EXPR_RECURSIVE)
+                else:
+                    p_rec  = budget_left / (budget_left + 1)
+                    chosen = random.choice(EXPR_RECURSIVE if random.random() < p_rec
+                                           else EXPR_TERMINAL)
 
-            if must_terminate:
-                chosen = random.choice(terminal_only)
-
-            elif method == "full":
-                recursive = [p for p in productions if NON_TERMINAL_PATTERN.search(p)]
-                chosen = random.choice(recursive if recursive else productions)
-
+                if chosen in EXPR_RECURSIVE:
+                    ops_used += 1
             else:
                 chosen = random.choice(productions)
 
             k = productions.index(chosen)
-            choices.append((k, n))
-
+            choices.append((k, len(productions)))
             expression = expression.replace(nt, chosen, 1)
-            depth -= 1
 
-        codons = [(k * (codon_size // n)) % codon_size for k, n in choices]
+        codons = []
+        for k, n in choices:
+            max_multiple = (codon_size - 1 - k) // n
+            offset = random.randint(0, max_multiple) * n
+            codons.append(k + offset)
 
         while len(codons) < codon_length:
             codons.append(random.randint(0, codon_size - 1))
 
-        return codons
+        return codons[:codon_length]
