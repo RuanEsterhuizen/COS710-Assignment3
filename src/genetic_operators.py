@@ -10,19 +10,24 @@ class GeneticOperators:
         if max_len is None:
             max_len = max(len(g1), len(g2))
 
-        p1 = random.randint(0, len(g1) - 1)
-        p2 = random.randint(0, len(g2) - 1)
+        len1, len2 = len(g1), len(g2)
 
-        child1 = g1[:p1] + g2[p2:]
-        child2 = g2[:p2] + g1[p1:]
+        p1a = random.randint(0, len1 - 1)
+        p1b = random.randint(p1a, len1 - 1)
+
+        p2a = random.randint(0, len2 - 1)
+        p2b = random.randint(p2a, len2 - 1)
+
+        child1 = g1[:p1a] + g2[p2a:p2b] + g1[p1b:]
+        child2 = g2[:p2a] + g1[p1a:p1b] + g2[p2b:]
 
         return child1[:max_len], child2[:max_len]
 
     def mutation(self, genome):
         child = genome.copy()
-    
+
         for i in range(len(child)):
             if random.random() < 0.1:
                 child[i] = (child[i] + random.randint(-20, 20)) % 256
-    
+
         return child
