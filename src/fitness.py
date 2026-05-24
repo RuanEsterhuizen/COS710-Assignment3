@@ -1,24 +1,24 @@
 import numpy as np
 import re
 
-_EVAL_NS = {
+EVAL_NS = {
     "div": lambda a, b: np.where(b == 0, 1.0, a / np.where(b == 0, 1.0, b)),
     "abs": np.abs,
     "neg": np.negative,
     "__builtins__": {},
 }
 
-_NT_PATTERN = re.compile(r"<[^<>]+>")
+NT_PATTERN = re.compile(r"<[^<>]+>")
 
 
 class Fitness:
 
     def compile_expression(self, expr: str):
-        return eval(f"lambda x: {expr}", _EVAL_NS)
+        return eval(f"lambda x: {expr}", EVAL_NS)
 
     def evaluate_fitness(self, expr: str, X: np.ndarray, y: np.ndarray) -> float:
         try:
-            if _NT_PATTERN.search(expr):
+            if NT_PATTERN.search(expr):
                 return float("inf")
 
             fn   = self.compile_expression(expr)
