@@ -61,7 +61,7 @@ class Mapper:
             return True
         except Exception:
             return False
-        
+
     def generate_genome(self, depth, method, codon_length=100, codon_size=256):
 
         NON_TERMINAL_PATTERN = re.compile(r"<[^<>]+>")
@@ -99,7 +99,11 @@ class Mapper:
             expression = expression.replace(nt, chosen, 1)
             depth -= 1
 
-        codons = [(k * (codon_size // n)) % codon_size for k, n in choices]
+        codons = []
+        for k, n in choices:
+            max_multiple = (codon_size - 1 - k) // n
+            offset = random.randint(0, max_multiple) * n
+            codons.append(k + offset)
 
         while len(codons) < codon_length:
             codons.append(random.randint(0, codon_size - 1))
