@@ -50,7 +50,7 @@ class GrammaticalEvolution:
 
         for _ in range(5):
             parent2 = self.tournament_select(population, scores)
-            if parent2 is not parent1:
+            if parent2 != parent1:
                 return parent1, parent2
 
         return parent1, parent2
@@ -74,28 +74,39 @@ class GrammaticalEvolution:
                 f"Expression: {self.mapper.map_codons(best_genome)}"
             )
 
-            next_population = [best_genome]  # elitism
+            next_population = [best_genome]
 
-            while len(next_population) < self.pop_size:
+            remaining      = self.pop_size - 1    
+            n_crossover    = round(remaining * self.crossover_rate)
+
+            if n_crossover % 2 != 0:
+                n_crossover -= 1
+            n_reproduction = remaining - n_crossover
+
+            crossover_children = []
+            while len(crossover_children) < n_crossover:
                 parent1, parent2 = self.select_two_parents(population, scores)
+                child1, child2 = self.genetic_operators.crossover(
+                    parent1, parent2, max_len=self.codon_length
+                )
+                crossover_children.extend([child1, child2])
+            crossover_children = crossover_children[:n_crossover]
 
-                if random.random() < self.crossover_rate:
-                    child1, child2 = self.genetic_operators.crossover(
-                        parent1, parent2, max_len=self.codon_length
-                    )
-                else:
-                    child1, child2 = parent1.copy(), parent2.copy()
+            reproduction_children = []
+            while len(reproduction_children) < n_reproduction:
+                parent = self.tournament_select(population, scores)
+                reproduction_children.append(parent.copy())
 
-                if random.random() < self.mutation_rate:
-                    child1 = self.genetic_operators.mutation(child1)
-                if random.random() < self.mutation_rate:
-                    child2 = self.genetic_operators.mutation(child2)
+            children = crossover_children + reproduction_children
 
-                next_population.extend([child1, child2])
+            n_mutate = round(len(children) * self.mutation_rate)
+            mutate_indices = set(random.sample(range(len(children)), n_mutate))
+            for i in mutate_indices:
+                children[i] = self.genetic_operators.mutation(children[i])
 
+            next_population.extend(children)
             population = next_population[:self.pop_size]
 
-        # Evaluation on test set
         best_expr  = self.mapper.map_codons(best_genome)
         test_score = self.fitness.evaluate_fitness(best_expr, self.X_test, self.y_test)
         print(f"\nBest expression : {best_expr}")
