@@ -1,28 +1,28 @@
-
 import random
 
 
 class GeneticOperators:
 
-    def crossover(self, genome1:list[int], genome2:list[int]) -> tuple[list[int]]:
-        p1_start, p1_end = sorted(random.sample(range(len(genome1)), 2))
-        p2_start, p2_end = sorted(random.sample(range(len(genome2)), 2))
+    def crossover(self, g1, g2, max_len=None):
+        if not g1 or not g2:
+            return g1.copy(), g2.copy()
 
-        head1 = genome1[:p1_start]
-        mid1 = genome1[p1_start:p1_end]
-        tail1 = genome1[p1_end:]
+        if max_len is None:
+            max_len = max(len(g1), len(g2))
 
-        head2 = genome2[:p2_start]
-        mid2 = genome2[p2_start:p2_end]
-        tail2 = genome2[p2_end:]
+        p1 = random.randint(0, len(g1) - 1)
+        p2 = random.randint(0, len(g2) - 1)
 
-        child1 = head1 + mid2 + tail1
-        child2 = head2 + mid1 + tail2
+        child1 = g1[:p1] + g2[p2:]
+        child2 = g2[:p2] + g1[p1:]
 
-        return child1, child2
-    
-    def mutation(self, genome:list[int]) -> list[int]:
-        i = random.randrange(len(genome))
+        return child1[:max_len], child2[:max_len]
+
+    def mutation(self, genome):
         child = genome.copy()
-        child[i] = random.randint(0,255)
+    
+        for i in range(len(child)):
+            if random.random() < 0.1:
+                child[i] = (child[i] + random.randint(-20, 20)) % 256
+    
         return child

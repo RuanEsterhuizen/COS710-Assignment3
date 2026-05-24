@@ -1,22 +1,38 @@
-import re
 import numpy as np
 
+
+_EVAL_NS = {
+    "div": lambda a, b: np.where(b == 0, 1.0, a / np.where(b == 0, 1.0, b)),
+    "abs": np.abs,
+    "neg": np.negative,
+    "__builtins__": {},
+}
+
+
 class Fitness:
-    def div(self, a: float, b: float) -> float:
-        return 1.0 if b == 0 else a / b
 
-    def evaluate_expression(self, expr: str, x: list[float]) -> float:
-        # uses the eval() method to parse and evaluate, with a the div function from the grammar implemented as protected division
+    def compile_expression(self, expr: str):
+        return eval(f"lambda x: {expr}", _EVAL_NS)
 
-        expression = expr 
-        
-        for i in range(10):
-            expression = expression.replace(f"x[{i}]", str(x[i]))
-
-        expression = re.sub(r'(\S+)\s*div\s*(\S+)', r'div(\1,\2)', expression)
-
-        return eval(expression, {"div": self.div, "__builtins__": {}}) 
-    
     def evaluate_fitness(self, expr: str, X: np.ndarray, y: np.ndarray) -> float:
-        predictions = np.array([self.evaluate_expression(expr, row) for row in X])
-        return np.mean((predictions - y) ** 2)
+        try:
+            fn = self.compile_expression(expr)
+
+            pred = fn(X.T)
+            pred = np.asarray(pred, dtype=float)
+
+            if pred.shape != y.shape:
+                return float("inf")
+
+            if np.any(np.isnan(pred)) or np.any(np.isinf(pred)):
+                return float("inf")
+
+            mse = np.mean((pred - y) ** 2)
+
+            if np.isnan(mse) or np.isinf(mse):
+                return float("inf")
+
+            return float(mse)
+
+        except Exception:
+            return float("inf")
