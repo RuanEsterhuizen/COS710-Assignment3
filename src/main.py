@@ -17,11 +17,11 @@ ge = GrammaticalEvolution(
     y_test=y_test,
     pop_size=500,
     generations=50,
-    crossover_rate=0.7,
-    mutation_rate=0.3,
+    crossover_rate=0.8,
+    mutation_rate=0.2,
     min_depth=2,
-    max_depth=10,
-    codon_length=50,
+    max_depth=6,
+    codon_length=20,    
     tournament_size=4,
 )
 
