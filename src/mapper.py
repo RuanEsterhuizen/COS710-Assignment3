@@ -32,14 +32,14 @@ class Mapper:
             if not non_terms:
                 break
 
-            nt          = non_terms[0]
+            nt = non_terms[0]
             productions = self.grammar.get(nt)
             if not productions:
                 raise ValueError(f"Unknown non-terminal: {nt}")
 
             choice = genome[index] % len(productions)
             chosen = productions[choice]
-            expr   = expr.replace(nt, chosen, 1)
+            expr = expr.replace(nt, chosen, 1)
 
             index += 1
             if index >= len(genome):
@@ -79,22 +79,22 @@ class Mapper:
             if not non_terms:
                 break
 
-            nt          = non_terms[0]
+            nt = non_terms[0]
             productions = self.grammar.get(nt)
             if not productions:
                 raise ValueError(f"Unknown non-terminal: {nt}")
 
             if nt == "<expr>":
                 remaining_slots = expression.count("<expr>") - 1
-                budget_left     = target_ops - ops_used
-                must_terminate  = budget_left <= 0 or budget_left <= remaining_slots
+                budget_left = target_ops - ops_used
+                must_terminate = budget_left <= 0 or budget_left <= remaining_slots
 
                 if must_terminate:
                     chosen = random.choice(EXPR_TERMINAL)
                 elif method == "full":
                     chosen = random.choice(EXPR_RECURSIVE)
                 else:
-                    p_rec  = budget_left / (budget_left + 1)
+                    p_rec = budget_left / (budget_left + 1)
                     chosen = random.choice(EXPR_RECURSIVE if random.random() < p_rec
                                            else EXPR_TERMINAL)
 

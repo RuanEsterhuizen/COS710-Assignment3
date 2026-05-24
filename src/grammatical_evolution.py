@@ -1,4 +1,5 @@
 import random
+import re
 import numpy as np
 
 from fitness import Fitness
@@ -8,47 +9,60 @@ from mapper import Mapper
 
 N_CONSTANTS = 10
 
+TOKEN_RE = re.compile(r'x\[\d+\]|C\[\d+\]|[-+]?\d+\.?\d*|[+\-*/(),]|abs|neg|div')
+
+
+def tokenise(expr: str) -> list[str]:
+    return TOKEN_RE.findall(expr)
+
+
+def similarity_index(expr1: str, expr2: str, max_tokens: int = 50) -> float:
+    t1 = tokenise(expr1)[:max_tokens]
+    t2 = tokenise(expr2)[:max_tokens]
+    n  = max(len(t1), len(t2))
+    if n == 0:
+        return 0.0
+    matches = sum(a == b for a, b in zip(t1, t2))
+    return matches / n
+
 
 class GrammaticalEvolution:
     def __init__(self, X_train, y_train, X_test, y_test,
                  pop_size, generations, crossover_rate, mutation_rate,
-                 min_depth, max_depth, codon_length, tournament_size):
+                 min_depth, max_depth, codon_length, tournament_size,
+                 patience, similarity_threshold):
         self.X_train = X_train
         self.y_train = y_train
         self.X_test  = X_test
         self.y_test  = y_test
 
-        self.pop_size        = pop_size
-        self.generations     = generations
-        self.crossover_rate  = crossover_rate
-        self.mutation_rate   = mutation_rate
-        self.min_depth       = min_depth
-        self.max_depth       = max_depth
-        self.codon_length    = codon_length
+        self.pop_size = pop_size
+        self.generations = generations
+        self.crossover_rate = crossover_rate
+        self.mutation_rate = mutation_rate
+        self.min_depth = min_depth
+        self.max_depth = max_depth
+        self.codon_length = codon_length
         self.tournament_size = tournament_size
+        self.patience = patience
+        self.similarity_threshold = similarity_threshold
 
-        self._const_mean = float(np.mean(y_train))
-        self._const_std  = float(np.std(y_train))
-
-        self.mapper     = Mapper(2, 100)
-        self.fitness    = Fitness()
+        self.mapper = Mapper(2, 100)
+        self.fitness = Fitness()
         self.initial_population_generator = InitialPopulationGeneration(
             pop_size, min_depth, max_depth, codon_length
         )
         self.genetic_operators = GeneticOperators()
 
-    def _make_constants(self) -> list[float]:
-        """Sample N_CONSTANTS values from the training data distribution."""
-        return [random.gauss(self._const_mean, self._const_std)
-                for _ in range(N_CONSTANTS)]
+    def make_constants(self) -> list[float]:
+        return [random.uniform(-1.0, 1.0) for _ in range(N_CONSTANTS)]
 
-    def _wrap(self, codons: list[int]) -> dict:
-        return {"codons": codons, "constants": self._make_constants()}
+    def wrap(self, codons: list[int]) -> dict:
+        return {"codons": codons, "constants": self.make_constants()}
 
-    def _decode(self, genome: dict) -> str:
+    def decode(self, genome: dict) -> str:
         try:
-            expr = self.mapper.map_codons(genome["codons"], genome["constants"])
-            return expr
+            return self.mapper.map_codons(genome["codons"], genome["constants"])
         except Exception:
             return ""
 
@@ -63,8 +77,7 @@ class GrammaticalEvolution:
 
     def tournament_select(self, population: list, scores: list) -> dict:
         contestants = random.sample(range(len(population)), self.tournament_size)
-        best = min(contestants, key=lambda i: scores[i])
-        return population[best]
+        return population[min(contestants, key=lambda i: scores[i])]
 
     def select_two_parents(self, population, scores):
         p1 = self.tournament_select(population, scores)
@@ -74,117 +87,124 @@ class GrammaticalEvolution:
                 return p1, p2
         return p1, p2
 
-
-    def _crossover(self, g1: dict, g2: dict) -> tuple[dict, dict]:
+    def crossover(self, g1: dict, g2: dict) -> tuple[dict, dict]:
         c1, c2 = self.genetic_operators.crossover(
             g1["codons"], g2["codons"], max_len=self.codon_length
         )
-        const1 = [random.choice([a, b])
-                  for a, b in zip(g1["constants"], g2["constants"])]
-        const2 = [random.choice([a, b])
-                  for a, b in zip(g1["constants"], g2["constants"])]
-        return {"codons": c1, "constants": const1}, \
-               {"codons": c2, "constants": const2}
+        const1 = [random.choice([a, b]) for a, b in zip(g1["constants"], g2["constants"])]
+        const2 = [random.choice([a, b]) for a, b in zip(g1["constants"], g2["constants"])]
+        return {"codons": c1, "constants": const1}, {"codons": c2, "constants": const2}
 
-    def _mutate(self, genome: dict) -> dict:
-        new_codons    = self.genetic_operators.mutation(genome["codons"])
-        new_constants = [
-            c + random.gauss(0, self._const_std * 0.1) if random.random() < 0.3 else c
-            for c in genome["constants"]
-        ]
-        return {"codons": new_codons, "constants": new_constants}
+    def mutate(self, genome: dict) -> dict:
+        return {"codons":    self.genetic_operators.mutation(genome["codons"]),
+                "constants": genome["constants"]}
 
-    def _diversity_ratio(self, exprs: list[str]) -> float:
+    def diversity_ratio(self, exprs: list[str]) -> float:
         valid = [e for e in exprs if e and "<" not in e]
-        if not valid:
-            return 0.0
-        return len(set(valid)) / len(valid)
+        return len(set(valid)) / len(valid) if valid else 0.0
 
-    def _random_individual(self) -> dict:
+    def random_individual(self) -> dict:
         mapper = Mapper(2, 100)
         for _ in range(30):
-            target_ops = random.randint(self.min_depth, self.max_depth)
-            method     = random.choice(["grow", "full"])
-            codons     = mapper.generate_genome(target_ops, method, self.codon_length)
-            expr       = mapper.map_codons(codons)
-            if "<" not in expr:
+            codons = mapper.generate_genome(
+                random.randint(self.min_depth, self.max_depth),
+                random.choice(["grow", "full"]),
+                self.codon_length
+            )
+            if "<" not in mapper.map_codons(codons):
                 return self._wrap(codons)
         return self._wrap([random.randint(0, 255) for _ in range(self.codon_length)])
 
+    def too_similar_to_explored(self, expr: str, explored_solutions: list[str]) -> bool:
+        return any(
+            similarity_index(expr, taboo) >= self.similarity_threshold
+            for taboo in explored_solutions
+        )
+
     def run(self):
-        raw_pop = self.initial_population_generator.initialize_population()
-        population = [self._wrap(codons) for codons in raw_pop]
+        population = [self._wrap(c)
+                      for c in self.initial_population_generator.initialize_population()]
         print(f"Population initialized with {len(population)} individuals")
 
         best_genome = None
-        best_score  = float("inf")
+        best_score = float("inf")
+        best_expr = ""
+        stagnation_count = 0
+        explored_solutions: list[str] = []
 
         for gen in range(self.generations):
             scores = [self.population_fitness(g) for g in population]
             exprs  = [self._decode(g) for g in population]
 
-            best_idx    = min(range(len(scores)), key=lambda i: scores[i])
-            best_genome = population[best_idx]
-            best_score  = scores[best_idx]
-            diversity   = self._diversity_ratio(exprs)
+            best_idx = min(range(len(scores)), key=lambda i: scores[i])
+            gen_best_score = scores[best_idx]
+            gen_best_expr = exprs[best_idx]
+
+            if gen_best_score < best_score:
+                best_score = gen_best_score
+                best_genome = population[best_idx]
+                best_expr = gen_best_expr
+                stagnation_count = 0
+            else:
+                stagnation_count += 1
 
             print(
-                f"Generation {gen:3d} | "
-                f"Fitness: {best_score:.6f} | "
-                f"Diversity: {diversity:.2f} | "
-                f"Expression: {exprs[best_idx]}"
+                f"Generation: {gen+1} | "
+                f"Average MSE: {best_score:.6f} | "
+                f"Solution: {best_expr}"
             )
 
-            effective_mutation = self.mutation_rate
-            if diversity < 0.3:
-                effective_mutation = min(1.0, self.mutation_rate * 2.0)
-
+            if stagnation_count >= self.patience:
+                if best_expr and best_expr not in explored_solutions:
+                    explored_solutions.append(best_expr)
+                    print(f"Stagnation detected at generation {gen}")
+                stagnation_count = 0 
             next_population = [best_genome]
 
-            remaining      = self.pop_size - 1
-            n_crossover    = round(remaining * self.crossover_rate)
+            remaining = self.pop_size - 1
+            n_crossover = round(remaining * self.crossover_rate)
             if n_crossover % 2 != 0:
                 n_crossover -= 1
             n_reproduction = remaining - n_crossover
 
             children = []
             while len(children) < n_crossover:
-                p1, p2 = self.select_two_parents(population, scores)
-                c1, c2 = self._crossover(p1, p2)
+                c1, c2 = self.crossover(*self.select_two_parents(population, scores))
                 children.extend([c1, c2])
             children = children[:n_crossover]
 
             for _ in range(n_reproduction):
                 children.append(self.tournament_select(population, scores).copy())
 
-            n_mutate = round(len(children) * effective_mutation)
+            n_mutate = round(len(children) * self.mutation_rate)
             for i in random.sample(range(len(children)), n_mutate):
-                children[i] = self._mutate(children[i])
+                children[i] = self.mutate(children[i])
 
             progress   = gen / max(self.generations - 1, 1)
-            min_cap    = max(1, round(0.05 * self.pop_size))
-            max_cap    = max(1, round(0.50 * self.pop_size))
-            max_copies = round(min_cap + progress * (max_cap - min_cap))
+            max_copies = round(0.05 * self.pop_size + progress * 0.45 * self.pop_size)
 
             expr_counts = {}
             for child in children:
-                expr  = self._decode(child)
+                expr  = self.decode(child)
                 count = expr_counts.get(expr, 0)
-                if count < max_copies:
+
+                too_similar = (explored_solutions and
+                               self.too_similar_to_explored(expr, explored_solutions))
+
+                if count < max_copies and not too_similar:
                     next_population.append(child)
                     expr_counts[expr] = count + 1
                 else:
-                    r = self._random_individual()
-                    r_expr = self._decode(r)
+                    r = self.random_individual()
+                    r_expr = self.decode(r)
                     next_population.append(r)
                     expr_counts[r_expr] = expr_counts.get(r_expr, 0) + 1
 
             population = next_population[:self.pop_size]
 
-        best_expr  = self._decode(best_genome)
         test_score = self.fitness.evaluate_fitness(best_expr, self.X_test, self.y_test)
-        print(f"\nBest solution: {best_expr}")
+        print(f"\nBest expression: {best_expr}")
         print(f"Train MSE: {best_score:.6f}")
-        print(f"Test  MSE: {test_score:.6f}")
+        print(f"Test MSE: {test_score:.6f}")
 
         return best_genome, best_expr, best_score, test_score
